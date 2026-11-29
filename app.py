@@ -1,19 +1,56 @@
-import os
 import io
+import os
+import re
+import time
 import base64
+import zipfile
+import textwrap
 import requests
 import streamlit as st
 
 from pathlib import Path
+from xml.sax.saxutils import escape
 from dotenv import load_dotenv
 from PIL import Image, ImageDraw, ImageFont
 
+# ---------------- PAGE SETUP ----------------
+
+st.set_page_config(
+    page_title="CreateAI",
+    page_icon="✨",
+    layout="wide"
+)
+
+# ---------------- CONFIGURATION ----------------
+
 ENV_PATH = Path(__file__).parent / ".env"
 load_dotenv(dotenv_path=ENV_PATH, override=True)
-TEXT_KEY = os.getenv("NVIDIA_API_KEY")
-IMAGE_KEY = os.getenv("FLUX_API_KEY")
-VIDEO_KEY = os.getenv("VIDEO_API_KEY")
+
+
+def get_key(name):
+    """Read a key from .env / environment, or from Streamlit secrets."""
+    value = os.getenv(name)
+    if value:
+        return value
+    try:
+        return st.secrets[name]
+    except Exception:
+        return None
+
+
+TEXT_KEY = get_key("NVIDIA_API_KEY")
+IMAGE_KEY = get_key("FLUX_API_KEY")
+
+TEXT_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+
+IMAGE_URL = (
+    "https://ai.api.nvidia.com/v1/genai/"
+    "black-forest-labs/flux-3-image-klein"
+)
+
+# Font fix: use a fallback font when arial.ttf is not available (Linux / cloud)
 _orig_truetype = ImageFont.truetype
+
 
 def _truetype(font, size=10, *args, **kwargs):
     for name in (font, "LiberationSans-Regular.ttf", "DejaVuSans.ttf"):
@@ -23,23 +60,8 @@ def _truetype(font, size=10, *args, **kwargs):
             continue
     return ImageFont.load_default()
 
+
 ImageFont.truetype = _truetype
-TEXT_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
-
-IMAGE_URL = (
-    "https://ai.api.nvidia.com/v1/genai/"
-    "black-forest-labs/flux-3-image-klein"
-)
-
-VIDEO_URL = (
-    "https://ai.api.nvidia.com/v1/cosmos/nvidia/cosmos3-nano"
-)
-
-st.set_page_config(
-    page_title="CreateAI",
-    page_icon="✨",
-    layout="wide"
-)
 
 # ---------------- DESIGN ----------------
 
@@ -86,19 +108,9 @@ header[data-testid="stHeader"] {
 }
 </style>
 """, unsafe_allow_html=True)
+
+
 # ---------------- TEXT GENERATION ----------------
-_orig_truetype = ImageFont.truetype
-
-def _truetype(font, size=10, *args, **kwargs):
-    for name in (font, "LiberationSans-Regular.ttf", "DejaVuSans.ttf"):
-        try:
-            return _orig_truetype(name, size, *args, **kwargs)
-        except OSError:
-            continue
-    return ImageFont.load_default()
-
-ImageFont.truetype = _truetype
-
 
 def generate_text(prompt):
 
@@ -145,11 +157,21 @@ def generate_text(prompt):
 
 
 # ---------------- IMAGE GENERATION ----------------
+
 def generate_image(prompt):
-    import time
 
     if not IMAGE_KEY:
         raise ValueError("FLUX API key is missing.")
+
+    # remove words that make the AI draw fake text, then add "no text"
+    for word in ["poster", "banner", "flyer", "title", "typography",
+                 "event", "logo", "caption", "headline"]:
+        prompt = re.sub(rf"\b{word}\b", "", prompt, flags=re.IGNORECASE)
+
+    prompt = (
+        prompt + ", pure illustration, no text, no letters, no words, "
+        "no writing, no characters, no symbols, no logo, no watermark"
+    )
 
     headers = {
         "Authorization": f"Bearer {IMAGE_KEY}",
@@ -208,14 +230,6 @@ def generate_image(prompt):
             continue
 
     raise ValueError(last_problem or "Image generation failed.")
-    import re
-    for word in ["poster", "banner", "flyer", "title", "typography",
-                 "event", "logo", "caption", "headline"]:
-        prompt = re.sub(rf"\b{word}\b", "", prompt, flags=re.IGNORECASE)
-    prompt = (
-        prompt + ", pure illustration, no text, no letters, no words, "
-        "no writing, no characters, no symbols, no logo, no watermark"
-    )
 
 
 # ---------------- POSTER DESIGN ----------------
@@ -224,110 +238,32 @@ def make_poster(image, title, subtitle):
 
     image = image.resize((1024, 1024))
 
-    overlay = Image.new(
-        "RGBA",
-        image.size,
-        (0, 0, 0, 0)
-    )
-
+    overlay = Image.new("RGBA", image.size, (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    draw.rectangle(
-        (0, 650, 1024, 1024),
-        fill=(0, 0, 0, 240)
-    )
+    draw.rectangle((0, 650, 1024, 1024), fill=(0, 0, 0, 240))
 
-    try:
-        font_title = ImageFont.truetype(
-            "arial.ttf", 60
-        )
-        font_sub = ImageFont.truetype(
-            "arial.ttf", 30
-        )
-    except OSError:
-        font_title = ImageFont.load_default()
-        font_sub = ImageFont.load_default()
+    font_title = ImageFont.truetype("arial.ttf", 60)
+    font_sub = ImageFont.truetype("arial.ttf", 30)
 
-    draw.text(
-        (55, 750),
-        title[:45],
-        font=font_title,
-        fill="white"
-    )
-
-    draw.text(
-        (55, 850),
-        subtitle[:90],
-        font=font_sub,
-        fill="white"
-    )
+    draw.text((55, 750), title[:45], font=font_title, fill="white")
+    draw.text((55, 850), subtitle[:90], font=font_sub, fill="white")
 
     return Image.alpha_composite(
         image.convert("RGBA"),
         overlay
     ).convert("RGB")
-# ---------------- VIDEO GENERATION ----------------
 
-def generate_video(prompt):
 
-    if not VIDEO_KEY:
-        raise ValueError("Video API key is missing.")
-
-    headers = {
-        "Authorization": f"Bearer {VIDEO_KEY}",
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-    }
-
-    payload = {
-        "model_mode": "text2video",
-        "prompt": prompt,
-        "seed": 42,
-        "num_inference_steps": 35,
-        "guidance_scale": 6,
-        "flow_shift": 10,
-        "fps": 24,
-        "resolution": "480_16_9",
-        "num_frames": 25
-    }
-
-    response = requests.post(
-        VIDEO_URL,
-        headers=headers,
-        json=payload,
-        timeout=900
-    )
-
-    response.raise_for_status()
-
-    data = response.json()
-
-    if "b64_video" not in data:
-        raise ValueError(
-            "Video response did not contain an MP4."
-        )
-
-    return base64.b64decode(data["b64_video"])
-
+# ---------------- VIDEO MAKING ----------------
 
 def make_caption_overlay(caption, size=720):
-    import textwrap
 
     overlay = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
     draw.rectangle((0, size - 150, size, size), fill=(0, 0, 0, 200))
 
-    font = None
-    for name in ["arialbd.ttf", "arial.ttf",
-                 "C:/Windows/Fonts/arialbd.ttf",
-                 "C:/Windows/Fonts/arial.ttf"]:
-        try:
-            font = ImageFont.truetype(name, 30)
-            break
-        except OSError:
-            continue
-    if font is None:
-        font = ImageFont.load_default()
+    font = ImageFont.truetype("arial.ttf", 30)
 
     y = size - 135
     for line in textwrap.wrap(caption, 40)[:3]:
@@ -337,9 +273,42 @@ def make_caption_overlay(caption, size=720):
     return overlay
 
 
+def make_video_from_images(scenes, seconds=5, fps=24):
+    import tempfile
+    import imageio
+    import numpy as np
+
+    size = 720
+    total = seconds * fps
+
+    path = tempfile.NamedTemporaryFile(
+        suffix=".mp4", delete=False
+    ).name
+
+    writer = imageio.get_writer(
+        path, fps=fps, codec="libx264", macro_block_size=1
+    )
+
+    for img, caption in scenes:
+        overlay = make_caption_overlay(caption, size)
+        img = img.resize((1024, 1024))
+
+        for i in range(total):
+            zoom = 1 + 0.12 * i / total
+            w = int(1024 / zoom)
+            left = (1024 - w) // 2
+            frame = img.crop((left, left, left + w, left + w))
+            frame = frame.resize((size, size)).convert("RGBA")
+            frame = Image.alpha_composite(frame, overlay).convert("RGB")
+            writer.append_data(np.array(frame))
+
+    writer.close()
+
+    with open(path, "rb") as f:
+        return f.read()
+
 
 def add_narration(video_bytes, captions, seconds=5):
-    import os
     import tempfile
     import subprocess
     import imageio_ffmpeg
@@ -387,57 +356,9 @@ def add_narration(video_bytes, captions, seconds=5):
 
     with open(out_path, "rb") as f:
         return f.read()
-    
-def make_video_from_images(scenes, seconds=5, fps=24):
-    import tempfile
-    import imageio
-    import numpy as np
-
-    size = 720
-    total = seconds * fps
-
-    path = tempfile.NamedTemporaryFile(
-        suffix=".mp4", delete=False
-    ).name
-
-    writer = imageio.get_writer(
-        path, fps=fps, codec="libx264", macro_block_size=1
-    )
-
-    for img, caption in scenes:
-        overlay = make_caption_overlay(caption, size)
-        img = img.resize((1024, 1024))
-
-        for i in range(total):
-            zoom = 1 + 0.12 * i / total
-            w = int(1024 / zoom)
-            left = (1024 - w) // 2
-            frame = img.crop((left, left, left + w, left + w))
-            frame = frame.resize((size, size)).convert("RGBA")
-            frame = Image.alpha_composite(frame, overlay).convert("RGB")
-            writer.append_data(np.array(frame))
-
-    writer.close()
-
-    with open(path, "rb") as f:
-        return f.read()
 
 
-    def parse_slides(text):
-        slides = []
-    current = None
-    for line in text.splitlines():
-        clean = line.replace("**", "").strip()
-        if not clean:
-            continue
-        if clean.lstrip("# ").upper().startswith("SLIDE"):
-            title = clean.split(":", 1)[-1].strip(" *#")
-            current = (title, [])
-            slides.append(current)
-        elif current is not None and clean[0] in "-•*":
-            current[1].append(clean.lstrip("-•* ").strip())
-    return slides
-
+# ---------------- DOCUMENT MAKING ----------------
 
 def parse_slides(text):
     slides = []
@@ -454,11 +375,16 @@ def parse_slides(text):
             current[1].append(clean.lstrip("-•* ").strip())
     return slides
 
-import zipfile
-from xml.sax.saxutils import escape
 
+def build_pptx(topic, slides, images=None):
+    images = images or []
+    media = []
 
-def build_pptx(topic, slides):
+    def jpeg_bytes(img):
+        b = io.BytesIO()
+        img.convert("RGB").resize((768, 768)).save(b, format="JPEG", quality=85)
+        return b.getvalue()
+
     EMU = 914400
     W, H = int(13.333 * EMU), int(7.5 * EMU)
 
@@ -480,6 +406,7 @@ def build_pptx(topic, slides):
         )
 
     def textbox(i, x, y, w, h, paras):
+        # paras: list of (text, size_pt, color, bold)
         body = ""
         for text, size, color, bold in paras:
             b = ' b="1"' if bold else ""
@@ -496,6 +423,14 @@ def build_pptx(topic, slides):
             f'<p:txBody><a:bodyPr wrap="square" rtlCol="0"><a:normAutofit/></a:bodyPr><a:lstStyle/>{body}</p:txBody></p:sp>'
         )
 
+    def pic(i, x, y, size):
+        return (
+            f'<p:pic><p:nvPicPr><p:cNvPr id="{i}" name="Picture {i}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>'
+            f'<p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+            f'<p:spPr><a:xfrm><a:off x="{inch(x)}" y="{inch(y)}"/><a:ext cx="{inch(size)}" cy="{inch(size)}"/></a:xfrm>'
+            f'<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+        )
+
     def slide_xml(shapes):
         return (
             '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
@@ -507,23 +442,37 @@ def build_pptx(topic, slides):
         )
 
     all_slides = []
-    all_slides.append(
-        slide_xml(
-            rect(2, 0.8, 2.3, 1.5, 0.12, "6959D9")
-            + textbox(3, 0.8, 2.6, 11.7, 2.0, [(topic, 44, "FFFFFF", True)])
-            + textbox(4, 0.8, 4.8, 11.7, 0.8, [("Created with CreateAI", 22, "B9C5FF", False)])
-        )
+    slide_img = []
+
+    def add_slide(shapes, img):
+        all_slides.append(slide_xml(shapes))
+        if img is not None:
+            media.append(jpeg_bytes(img))
+            slide_img.append(len(media))
+        else:
+            slide_img.append(None)
+
+    t_img = images[0] if len(images) > 0 else None
+    t_w = 6.9 if t_img is not None else 11.7
+    add_slide(
+        rect(2, 0.8, 2.3, 1.5, 0.12, "6959D9")
+        + textbox(3, 0.8, 2.6, t_w, 2.0, [(topic, 40 if t_img is not None else 44, "FFFFFF", True)])
+        + textbox(4, 0.8, 4.8, t_w, 0.8, [("Created with CreateAI", 22, "B9C5FF", False)])
+        + (pic(5, 8.0, 1.25, 4.8) if t_img is not None else ""),
+        t_img,
     )
-    for title, bullets in slides:
-        paras = [("•  " + b, 24, "FFFFFF", False) for b in bullets[:6]]
+    for idx, (title, bullets) in enumerate(slides, 1):
+        c_img = images[idx] if idx < len(images) else None
+        t_w2 = 6.6 if c_img is not None else 11.4
+        paras = [("•  " + b, 22 if c_img is not None else 24, "FFFFFF", False) for b in bullets[:6]]
         if not paras:
             paras = [(" ", 24, "FFFFFF", False)]
-        all_slides.append(
-            slide_xml(
-                rect(2, 0.8, 0.5, 0.15, 0.9, "6959D9")
-                + textbox(3, 1.15, 0.5, 11.4, 1.0, [(title[:70], 34, "B9C5FF", True)])
-                + textbox(4, 1.15, 1.8, 11.4, 5.0, paras)
-            )
+        add_slide(
+            rect(2, 0.8, 0.5, 0.15, 0.9, "6959D9")
+            + textbox(3, 1.15, 0.5, 11.4, 1.0, [(title[:70], 34, "B9C5FF", True)])
+            + textbox(4, 1.15, 1.8, t_w2, 5.0, paras)
+            + (pic(5, 8.2, 1.9, 4.5) if c_img is not None else ""),
+            c_img,
         )
 
     n = len(all_slides)
@@ -535,6 +484,7 @@ def build_pptx(topic, slides):
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="jpeg" ContentType="image/jpeg"/>'
         '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>'
         '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>'
         '<Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>'
@@ -596,10 +546,14 @@ def build_pptx(topic, slides):
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/slideMaster" Target="../slideMasters/slideMaster1.xml"/></Relationships>'
     )
-    slide_rels = (
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
-        f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/></Relationships>'
-    )
+    def slide_rels_for(img_no):
+        extra = ""
+        if img_no is not None:
+            extra = f'<Relationship Id="rId2" Type="{REL}/image" Target="../media/image{img_no}.jpeg"/>'
+        return (
+            '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+            f'<Relationships xmlns="{PKG}"><Relationship Id="rId1" Type="{REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>{extra}</Relationships>'
+        )
 
     def clr(name, val):
         return f'<a:{name}><a:srgbClr val="{val}"/></a:{name}>'
@@ -651,7 +605,9 @@ def build_pptx(topic, slides):
         z.writestr("ppt/theme/theme1.xml", theme)
         for i, sx in enumerate(all_slides, 1):
             z.writestr(f"ppt/slides/slide{i}.xml", sx)
-            z.writestr(f"ppt/slides/_rels/slide{i}.xml.rels", slide_rels)
+            z.writestr(f"ppt/slides/_rels/slide{i}.xml.rels", slide_rels_for(slide_img[i - 1]))
+        for k, data in enumerate(media, 1):
+            z.writestr(f"ppt/media/image{k}.jpeg", data)
     return buf.getvalue()
 
 
@@ -709,7 +665,11 @@ def build_docx(title, text):
         z.writestr("word/document.xml", document)
     return buf.getvalue()
 
+
 # ---------------- SIDEBAR ----------------
+
+st.sidebar.title("✨ CreateAI")
+
 page = st.sidebar.radio(
     "Choose your studio",
     [
@@ -722,15 +682,14 @@ page = st.sidebar.radio(
     ]
 )
 
+
 # ---------------- HOME ----------------
 
 if page == "Home":
 
     st.title("✨ CreateAI")
 
-    st.subheader(
-        "Smart Digital Content Generator"
-    )
+    st.subheader("Smart Digital Content Generator")
 
     st.write(
         "Create text, social media content, "
@@ -741,20 +700,20 @@ if page == "Home":
     st.divider()
 
     col1, col2, col3 = st.columns(3)
-col3.metric("AI Videos", "Images + Voice")
+
+    col1.metric("AI Text", "Nemotron")
+    col2.metric("AI Images", "FLUX")
+    col3.metric("AI Videos", "Images + Voice")
+
     st.subheader("Explore CreateAI")
 
-    st.write("""
-    - 📝 Text Studio
-    - 📱 Social Media Studio
-    - 🎨 Poster Studio
-    - 🎬 Video Studio
-    - 📄 Document Studio
-    """)
+    st.write("- 📝 Text Studio")
+    st.write("- 📱 Social Media Studio")
+    st.write("- 🎨 Poster Studio")
+    st.write("- 🎬 Video Studio")
+    st.write("- 📄 Document Studio")
 
-    st.info(
-        "Select a studio from the sidebar to begin."
-    )
+    st.info("Select a studio from the sidebar to begin.")
 
 
 # ---------------- TEXT STUDIO ----------------
@@ -785,9 +744,7 @@ elif page == "Text Studio":
         if prompt.strip():
 
             try:
-                with st.spinner(
-                    "Nemotron is generating..."
-                ):
+                with st.spinner("Nemotron is generating..."):
 
                     result = generate_text(
                         f"Task: {task}\nRequest: {prompt}"
@@ -818,37 +775,19 @@ elif page == "Social Media Studio":
 
     platform = st.selectbox(
         "Select platform",
-        [
-            "Instagram",
-            "LinkedIn",
-            "Facebook",
-            "Threads"
-        ]
+        ["Instagram", "LinkedIn", "Facebook", "Threads"]
     )
 
     content_type = st.selectbox(
         "Select content",
-        [
-            "Caption",
-            "Post",
-            "Hashtags",
-            "Announcement",
-            "Professional Bio"
-        ]
+        ["Caption", "Post", "Hashtags", "Announcement", "Professional Bio"]
     )
 
-    topic = st.text_area(
-        "Enter your topic"
-    )
+    topic = st.text_area("Enter your topic")
 
     tone = st.selectbox(
         "Choose tone",
-        [
-            "Professional",
-            "Creative",
-            "Friendly",
-            "Informative"
-        ]
+        ["Professional", "Creative", "Friendly", "Informative"]
     )
 
     if st.button("Generate Social Content"):
@@ -856,9 +795,7 @@ elif page == "Social Media Studio":
         if topic.strip():
 
             try:
-                with st.spinner(
-                    "Creating social media content..."
-                ):
+                with st.spinner("Creating social media content..."):
 
                     result = generate_text(
                         f"Create a {content_type} for "
@@ -887,19 +824,15 @@ elif page == "Poster Studio":
 
     st.title("🎨 AI Poster Studio")
 
-    title = st.text_input(
-        "Poster title"
-    )
+    title = st.text_input("Poster title")
 
-    subtitle = st.text_input(
-        "Poster subtitle"
-    )
+    subtitle = st.text_input("Poster subtitle")
 
     prompt = st.text_area(
         "Describe your poster artwork",
         placeholder=(
-            "A modern technology event poster, "
-            "futuristic design, professional lighting..."
+            "Glowing blue circuit lines on a dark futuristic "
+            "background, cinematic lighting..."
         ),
         height=120
     )
@@ -909,14 +842,11 @@ elif page == "Poster Studio":
         if prompt.strip():
 
             try:
-                with st.spinner(
-                    "FLUX is generating your artwork..."
-                ):
+                with st.spinner("FLUX is generating your artwork..."):
 
                     artwork = generate_image(
-    prompt + ", no text, no letters, no words, "
-    "no watermark, clean empty space at the bottom"
-)
+                        prompt + ", clean empty space at the bottom"
+                    )
 
                     poster = make_poster(
                         artwork,
@@ -926,18 +856,11 @@ elif page == "Poster Studio":
 
                 st.success("Poster generated!")
 
-                st.image(
-                    poster,
-                    caption="Your CreateAI Poster",
-                    use_container_width=True
-                )
+                st.image(poster, caption="Your CreateAI Poster")
 
                 output = io.BytesIO()
 
-                poster.save(
-                    output,
-                    format="PNG"
-                )
+                poster.save(output, format="PNG")
 
                 st.download_button(
                     "Download Poster",
@@ -954,11 +877,12 @@ elif page == "Poster Studio":
 
 
 # ---------------- VIDEO STUDIO ----------------
+
 elif page == "Video Studio":
 
     st.title("🎬 AI Video Studio")
 
-    st.write("Create a short video from AI-generated scenes.")
+    st.write("Create a short narrated video from AI-generated scenes.")
 
     topic = st.text_area(
         "Describe your video topic",
@@ -999,11 +923,10 @@ elif page == "Video Studio":
                 progress = st.progress(0)
 
                 for n, (caption, visual) in enumerate(scenes_info):
-                    st.write(f"Creating scene {n + 1} of {len(scenes_info)}...")
-                    img = generate_image(
-                        visual + ", cinematic, high quality, "
-                        "no text, no letters, no words, no watermark"
+                    st.write(
+                        f"Creating scene {n + 1} of {len(scenes_info)}..."
                     )
+                    img = generate_image(visual + ", cinematic, high quality")
                     scenes.append((img, caption))
                     progress.progress((n + 1) / len(scenes_info))
 
@@ -1020,6 +943,8 @@ elif page == "Video Studio":
                             f"Narration failed, video has no audio: {e}"
                         )
 
+                st.success("Video generated!")
+
                 st.video(video)
 
                 st.download_button(
@@ -1034,6 +959,8 @@ elif page == "Video Studio":
 
         else:
             st.warning("Enter a video topic.")
+
+
 # ---------------- DOCUMENT STUDIO ----------------
 
 elif page == "Document Studio":
@@ -1051,10 +978,7 @@ elif page == "Document Studio":
         ]
     )
 
-    topic = st.text_area(
-        "Enter your topic",
-        height=120
-    )
+    topic = st.text_area("Enter your topic", height=120)
 
     if document_type == "Presentation":
         slide_count = st.slider("Number of slides", 3, 12, 6)
@@ -1116,8 +1040,8 @@ elif page == "Document Studio":
                 st.success("Document generated!")
 
                 if document_type == "Presentation":
-                    for n, (title, bullets) in enumerate(slides, 1):
-                        st.subheader(f"Slide {n}: {title}")
+                    for n, (slide_title, bullets) in enumerate(slides, 1):
+                        st.subheader(f"Slide {n}: {slide_title}")
                         for b in bullets:
                             st.write(f"- {b}")
                 else:
@@ -1136,6 +1060,8 @@ elif page == "Document Studio":
 
         else:
             st.warning("Enter a topic.")
+
+
 # ---------------- FOOTER ----------------
 
 st.divider()
