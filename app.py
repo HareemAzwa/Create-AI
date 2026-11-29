@@ -13,8 +13,17 @@ load_dotenv(dotenv_path=ENV_PATH, override=True)
 TEXT_KEY = os.getenv("NVIDIA_API_KEY")
 IMAGE_KEY = os.getenv("FLUX_API_KEY")
 VIDEO_KEY = os.getenv("VIDEO_API_KEY")
-st.write("ENV file found:", ENV_PATH.exists())
-st.write("Text key loaded:", bool(TEXT_KEY))
+_orig_truetype = ImageFont.truetype
+
+def _truetype(font, size=10, *args, **kwargs):
+    for name in (font, "LiberationSans-Regular.ttf", "DejaVuSans.ttf"):
+        try:
+            return _orig_truetype(name, size, *args, **kwargs)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+ImageFont.truetype = _truetype
 TEXT_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
 
 IMAGE_URL = (
@@ -63,6 +72,18 @@ label, label p {
 </style>
 """, unsafe_allow_html=True)
 # ---------------- TEXT GENERATION ----------------
+_orig_truetype = ImageFont.truetype
+
+def _truetype(font, size=10, *args, **kwargs):
+    for name in (font, "LiberationSans-Regular.ttf", "DejaVuSans.ttf"):
+        try:
+            return _orig_truetype(name, size, *args, **kwargs)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+ImageFont.truetype = _truetype
+
 
 def generate_text(prompt):
 
