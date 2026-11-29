@@ -1,0 +1,8 @@
+streamlit
+requests
+python-dotenv
+pillow
+imageio
+imageio-ffmpeg
+numpy
+gTTS
