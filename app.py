@@ -69,6 +69,21 @@ label, label p {
     border: none;
     padding: 10px 20px;
 }
+[data-testid="stSidebar"] {
+    background-color: #171C36;
+}
+[data-testid="stSidebar"] * {
+    color: #E5E9FF !important;
+}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {
+    color: #FFFFFF !important;
+}
+[data-testid="stMetricLabel"], [data-testid="stMetricLabel"] * {
+    color: #B9C5FF !important;
+}
+header[data-testid="stHeader"] {
+    background-color: #101426;
+}
 </style>
 """, unsafe_allow_html=True)
 # ---------------- TEXT GENERATION ----------------
@@ -726,11 +741,7 @@ if page == "Home":
     st.divider()
 
     col1, col2, col3 = st.columns(3)
-
-    col1.metric("AI Text", "Nemotron")
-    col2.metric("AI Images", "FLUX")
-    col3.metric("AI Videos", "Cosmos")
-
+col3.metric("AI Videos", "Images + Voice")
     st.subheader("Explore CreateAI")
 
     st.write("""
