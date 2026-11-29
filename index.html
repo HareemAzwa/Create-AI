@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreateAI – Smart Digital Content Generator</title>
+<style>
+  :root {
+    --bg: #101426;
+    --panel: #171c36;
+    --line: #2a3158;
+    --text: #e5e9ff;
+    --muted: #a9b2dd;
+    --accent: #b9c5ff;
+    --brand: #6959d9;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    line-height: 1.6;
+  }
+  a { color: var(--accent); }
+  a:focus-visible, .btn:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 0 24px; }
+
+  header.hero { padding: 88px 0 64px; border-bottom: 1px solid var(--line); }
+  h1 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: clamp(2.6rem, 8vw, 4.6rem);
+    line-height: 1.05;
+    margin: 0 0 20px;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .lead { font-size: 1.2rem; max-width: 36em; color: var(--muted); margin: 0 0 32px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 14px; }
+  .btn {
+    display: inline-block;
+    padding: 13px 24px;
+    border-radius: 10px;
+    text-decoration: none;
+    font-weight: 600;
+    border: 2px solid var(--brand);
+  }
+  .btn.primary { background: var(--brand); color: #fff; }
+  .btn.secondary { color: var(--accent); }
+  .note { margin: 18px 0 0; font-size: 0.95rem; color: var(--muted); max-width: 40em; }
+
+  section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+  h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 1.9rem;
+    margin: 0 0 28px;
+    color: var(--accent);
+  }
+
+  dl.studios { margin: 0; }
+  .studio {
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 8px 32px;
+    padding: 18px 0;
+    border-top: 1px solid var(--line);
+  }
+  .studio:first-child { border-top: 0; padding-top: 0; }
+  .studio dt { font-weight: 700; color: #fff; }
+  .studio dd { margin: 0; color: var(--muted); }
+
+  ol.flow { margin: 0; padding-left: 1.3em; }
+  ol.flow li { margin-bottom: 14px; padding-left: 6px; }
+  ol.flow strong { color: #fff; }
+
+  .tech { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px 40px; }
+  .tech p { margin: 0; }
+  .tech b { display: block; color: #fff; }
+  .tech span { color: var(--muted); }
+
+  .honest { background: var(--panel); border-left: 4px solid var(--brand); padding: 20px 24px; border-radius: 0 10px 10px 0; }
+  .honest p { margin: 0 0 10px; }
+  .honest p:last-child { margin: 0; }
+
+  footer { padding: 36px 0 56px; color: var(--muted); font-size: 0.95rem; }
+
+  @media (max-width: 620px) {
+    header.hero { padding: 56px 0 44px; }
+    .studio { grid-template-columns: 1fr; gap: 2px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>CreateAI</h1>
+    <p class="lead">Type a short prompt and get finished content: text, social media posts, posters, narrated videos and presentations.</p>
+    <div class="actions">
+      <a class="btn primary" href="https://create-ai-fxy6gmmlqzjsefaoybwftz.streamlit.app">Open the live app</a>
+      <a class="btn secondary" href="https://github.com/HareemAzwa/Create-AI">View the code on GitHub</a>
+    </div>
+    <p class="note">The app runs on Streamlit, because it needs a Python server. This page is the project overview. If the app is asleep, give it a minute to wake up.</p>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap">
+      <h2>What you can make</h2>
+      <dl class="studios">
+        <div class="studio">
+          <dt>Text Studio</dt>
+          <dd>Emails, summaries, resume summaries, presentation content and creative writing. The result can be downloaded as a text file.</dd>
+        </div>
+        <div class="studio">
+          <dt>Social Media Studio</dt>
+          <dd>Captions, posts, hashtags, announcements and bios for Instagram, LinkedIn, Facebook and Threads, in the tone you choose.</dd>
+        </div>
+        <div class="studio">
+          <dt>Poster Studio</dt>
+          <dd>An AI picture with your own title and subtitle added as clear text. You can download the poster as a PNG.</dd>
+        </div>
+        <div class="studio">
+          <dt>Video Studio</dt>
+          <dd>The app writes the scenes, creates an image for each one, adds captions and a slow zoom, and joins them with an AI voice into an MP4.</dd>
+        </div>
+        <div class="studio">
+          <dt>Document Studio</dt>
+          <dd>A PowerPoint file for presentations, and a Word file for notes, reports, articles and proposals.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>How it works</h2>
+      <ol class="flow">
+        <li><strong>You write a prompt</strong> in one of the studios.</li>
+        <li><strong>The app calls NVIDIA's AI models.</strong> Nemotron writes the text, and FLUX creates the images.</li>
+        <li><strong>Python builds the file.</strong> It makes the poster, video, PowerPoint or Word file for you to download.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Built with</h2>
+      <div class="tech">
+        <p><b>Python and Streamlit</b><span>The app and the website.</span></p>
+        <p><b>NVIDIA APIs</b><span>Nemotron for text, FLUX for images.</span></p>
+        <p><b>Pillow</b><span>Posters and video frames.</span></p>
+        <p><b>imageio and gTTS</b><span>Video files and the AI voice.</span></p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Good to know</h2>
+      <div class="honest">
+        <p>The video is built from AI images, captions and a text-to-speech voice. It is not made by a video model, because NVIDIA's Cosmos video endpoint returned a 404 error for us.</p>
+        <p>AI images are illustrations, so they cannot be exact charts or diagrams. Generation time depends on the AI services and the internet.</p>
+        <p>To run the project yourself, you need your own free NVIDIA API keys. The steps are in the README on GitHub.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">CreateAI is a workshop project on content creation, built by Hareem and team.</div>
+</footer>
+
+</body>
+</html>
